@@ -244,6 +244,7 @@ input[type=search]{-webkit-appearance:none;appearance:none;background:#fff;borde
 .frm .pl li b{white-space:normal}
 /* Rezept-Foto */
 #phBtn{margin:14px 0 0;min-height:56px}
+#imBtn{margin:10px 0 0;min-height:48px}
 .phs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:0 0 14px}
 .phs img{width:100%;aspect-ratio:3/4;object-fit:cover;border:1px solid var(--ink);border-radius:10px;display:block}
 /* Einstellungen */
@@ -270,6 +271,8 @@ input[type=search]{-webkit-appearance:none;appearance:none;background:#fff;borde
     <section class="card sug" id="sug" aria-live="polite"></section>
     <button class="add" id="phBtn" type="button">+ Rezept fotografieren</button>
     <input id="phIn" type="file" accept="image/*" multiple hidden>
+    <button class="add" id="imBtn" type="button">Rezepte importieren</button>
+    <input id="imIn" type="file" accept="application/json,.json,text/plain" multiple hidden>
     <div class="seg s4" id="kCat">
       <button type="button" data-c="">Alle</button><button type="button" data-c="kochen">Kochen</button><button type="button" data-c="backen">Backen</button><button type="button" data-c="brot">Brot</button>
     </div>
@@ -327,7 +330,7 @@ input[type=search]{-webkit-appearance:none;appearance:none;background:#fff;borde
     <button class="xbtn" id="bkL" type="button">Sicherung laden</button>
     <input id="bkF" type="file" accept="application/json,.json" hidden>
     <p class="hint" id="bkI"></p>
-    <p class="hint">Neue Rezepte: Fotos, PDFs oder Links in den iCloud-Ordner „Rezepte-Eingang“ legen und Claude Bescheid sagen.</p>
+    <p class="hint">Neue Rezepte: fotografieren, im Ordner „Rezepte-Eingang“ sichern, Claude Bescheid sagen. Danach liegt dort eine Datei „neue-rezepte-…“ – mit „Rezepte importieren“ übernehmen.</p>
   </section>
 </div>
 
@@ -347,6 +350,7 @@ input[type=search]{-webkit-appearance:none;appearance:none;background:#fff;borde
       <button class="sec" type="button" id="rPlan" hidden>Backplan</button>
       <button class="sec" type="button" id="rFav">★ Favorit</button>
       <button class="sec" type="button" id="rDone">Heute gekocht</button>
+      <button class="sec" type="button" id="rDel" hidden>Rezept löschen</button>
       <button class="sec" type="button" data-x="ovR">Schließen</button>
     </div>
   </div>
@@ -360,7 +364,7 @@ input[type=search]{-webkit-appearance:none;appearance:none;background:#fff;borde
     <ol class="sl">
       <li>Auf „In Rezepte-Eingang sichern“ tippen.</li>
       <li>Im Menü <b>„In Dateien sichern“</b> wählen, dann <b>iCloud Drive → Rezepte-Eingang</b> und „Sichern“.</li>
-      <li>Claude Bescheid sagen – das Rezept kommt dann in die App.</li>
+      <li>Claude Bescheid sagen. Danach auf „Rezepte importieren“ tippen und die Datei „neue-rezepte-…“ aus Rezepte-Eingang wählen.</li>
     </ol>
     <div class="fa">
       <button class="ok" type="button" id="fGo">In Rezepte-Eingang sichern</button>
@@ -411,7 +415,12 @@ function toast(msg,label,fn){
 }
 
 /* ---------- Rezepte ---------- */
-const RZ=(Array.isArray(window.RZ)?window.RZ:[]).filter(r=>r&&r.id&&r.t);
+const BASE=(Array.isArray(window.RZ)?window.RZ:[]).filter(r=>r&&r.id&&r.t);
+const okR=r=>r&&typeof r==='object'&&typeof r.id==='string'&&r.id&&typeof r.t==='string'&&r.t&&Array.isArray(r.z)&&Array.isArray(r.s);
+let OWN=(LS.get('own',[])||[]).filter(okR);
+const RZ=[];
+function setOwn(l){OWN=l;LS.set('own',OWN);RZ.length=0;RZ.push(...BASE.filter(b=>!OWN.some(o=>o.id===b.id)),...OWN)}
+setOwn(OWN);
 const R=id=>RZ.find(r=>r.id===id);
 const stepTxt=s=>Array.isArray(s)?s[0]:s,stepMin=s=>Array.isArray(s)?Number(s[1])||0:0;
 const hasPlan=r=>(r.s||[]).some(s=>stepMin(s)>0);
@@ -445,14 +454,14 @@ const matches=(r,cat)=>{
   if(flt.veg&&!tg.includes('veg'))return false;
   if(flt.fav&&!fav[r.id])return false;return true};
 const agoTxt=ts=>{const d=Math.round((sod(Date.now())-sod(ts))/DAY);return d<=0?'heute':d===1?'gestern':'vor '+d+' Tagen'};
-const rRow=r=>'<button type="button" data-r="'+esc(r.id)+'"><span>'+(fav[r.id]?'★ ':'')+esc(r.t)+'</span><small>'+[minTxt(totMin(r)),...(r.tags||[]).map(t=>TAGL[t]).filter(Boolean),last[r.id]?doneWord(r)+' '+agoTxt(last[r.id]):''].filter(Boolean).join(' · ')+'</small></button>';
+const rRow=r=>'<button type="button" data-r="'+esc(r.id)+'"><span>'+(fav[r.id]?'★ ':'')+esc(r.t)+'</span><small>'+[r.own?'eigenes Rezept':'',minTxt(totMin(r)),...(r.tags||[]).map(t=>TAGL[t]).filter(Boolean),last[r.id]?doneWord(r)+' '+agoTxt(last[r.id]):''].filter(Boolean).join(' · ')+'</small></button>';
 function renderList(){
   const q=kQ.trim().toLowerCase();
   const l=RZ.filter(r=>matches(r,kCat)&&(!q||r.t.toLowerCase().includes(q)||(r.z||[]).some(z=>Array.isArray(z)&&String(z[2]).toLowerCase().includes(q)))).sort((a,b)=>a.t.localeCompare(b.t,'de'));
-  $('#kList').innerHTML=l.length?l.map(rRow).join(''):'<p class="empty">Kein Rezept passt dazu.</p>';
+  $('#kList').innerHTML=l.length?l.map(rRow).join(''):(RZ.length?'<p class="empty">Kein Rezept passt dazu.</p>':'<p class="empty">Noch keine Rezepte. Oben auf „+ Rezept fotografieren“ tippen.</p>');
   $$('#kCat button').forEach(b=>b.classList.toggle('on',b.dataset.c===kCat));
   $$('#kFlt .chip').forEach(b=>b.setAttribute('aria-pressed',!!flt[b.dataset.f]));
-  $('#bList').innerHTML=RZ.filter(r=>r.k==='brot').sort((a,b)=>a.t.localeCompare(b.t,'de')).map(rRow).join('');
+  {const bl=RZ.filter(r=>r.k==='brot').sort((a,b)=>a.t.localeCompare(b.t,'de'));$('#bList').innerHTML=bl.length?bl.map(rRow).join(''):'<p class="empty">Noch keine Brotrezepte. Im Reiter Kochen ein Rezept fotografieren – Brote landen automatisch hier.</p>'}
 }
 $('#kCat').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;kCat=b.dataset.c;sug=null;renderList();renderSug()});
 $('#kFlt').addEventListener('click',ev=>{const b=ev.target.closest('.chip');if(!b)return;flt[b.dataset.f]=!flt[b.dataset.f];sug=null;renderList();renderSug()});
@@ -497,7 +506,7 @@ function renderR(){
   $('#rTi').textContent=r.tipp?'Tipp: '+r.tipp:'';$('#rTi').hidden=!r.tipp;
   $('#rFav').textContent=fav[r.id]?'★ Favorit (entfernen)':'☆ Als Favorit merken';
   $('#rDone').textContent='Heute '+doneWord(r);
-  $('#rPlan').hidden=!hasPlan(r);
+  $('#rPlan').hidden=!hasPlan(r);$('#rDel').hidden=!r.own;
   $('#rBuy').textContent=(r.z||[]).some(z=>Array.isArray(z)&&z[3]!=='x')?'Zutaten auf die Einkaufsliste':'Nichts einzukaufen';
 }
 function openR(id){cur=R(id);if(!cur)return;curP=cur.p||1;renderR();$('#ovR').hidden=false;$('#ovR .sheet').scrollTop=0}
@@ -649,7 +658,7 @@ async function saveFile(name,data,type){
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000);return true}
 const dkey=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 function renderBk(){const b=settings.lastBackup;$('#bkI').textContent='Deine Daten liegen nur auf diesem Gerät. '+(b?'Letzte Sicherung: '+new Date(b).toLocaleDateString('de-DE')+'.':'Noch keine Sicherung gespeichert.')}
-$('#bkS').onclick=async()=>{const data={app:'haushalt',version:1,exported:new Date().toISOString(),fav,last,list,hist,sd,plan,settings:{kid:settings.kid}};
+$('#bkS').onclick=async()=>{const data={app:'haushalt',version:1,exported:new Date().toISOString(),fav,last,list,hist,sd,plan,own:OWN,settings:{kid:settings.kid}};
   if(await saveFile('haushalt-sicherung-'+dkey(Date.now())+'.json',JSON.stringify(data,null,1),'application/json')){settings.lastBackup=Date.now();saveSet();renderBk();toast('Sicherung gespeichert')}};
 $('#bkL').onclick=()=>$('#bkF').click();
 $('#bkF').addEventListener('change',async()=>{const f=$('#bkF').files[0];$('#bkF').value='';if(!f)return;
@@ -657,7 +666,7 @@ $('#bkF').addEventListener('change',async()=>{const f=$('#bkF').files[0];$('#bkF
   if(!d||d.app!=='haushalt'){toast('Das ist keine Haushalt-Sicherung');return}
   if(!confirm('Sicherung laden? Die Daten auf diesem Gerät werden ersetzt.'))return;
   fav=d.fav||{};last=d.last||{};list=Array.isArray(d.list)?d.list:[];hist=d.hist||{};
-  sd=d.sd&&Array.isArray(d.sd.fed)?d.sd:{fed:[],every:7};plan=d.plan||null;
+  sd=d.sd&&Array.isArray(d.sd.fed)?d.sd:{fed:[],every:7};plan=d.plan||null;if(Array.isArray(d.own))setOwn(d.own.filter(okR));
   if(d.settings&&Array.isArray(d.settings.kid))settings.kid=d.settings.kid;
   [['fav',fav],['last',last],['list',list],['hist',hist],['sd',sd],['plan',plan]].forEach(([k,v])=>LS.set(k,v));saveSet();
   renderAll();toast('Sicherung geladen')});
@@ -672,10 +681,25 @@ $('#phIn').addEventListener('change',()=>{const l=[...$('#phIn').files].filter(f
   phs=phs.concat(l);renderPh();$('#ovF').hidden=false});
 $('#fGo').onclick=async()=>{if(!phs.length)return;
   const files=phs.map((f,i)=>new File([f],phName(i,phs.length).replace(/\.jpg$/,(f.name.match(/\.\w+$/)||['.jpg'])[0].toLowerCase()),{type:f.type||'image/jpeg'}));
-  try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files});$('#ovF').hidden=true;phs=[];toast('Gesichert? Dann Claude Bescheid sagen.');return}}
+  try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files});$('#ovF').hidden=true;phs=[];toast('Gesichert? Dann Claude Bescheid sagen und danach importieren.');return}}
   catch(e){if(e&&e.name==='AbortError')return}
   files.forEach(f=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000)});
   $('#ovF').hidden=true;phs=[];toast('Heruntergeladen – in den Ordner Rezepte-Eingang legen')};
+
+/* ---------- Rezepte importieren / löschen ---------- */
+$('#imBtn').onclick=()=>$('#imIn').click();
+$('#imIn').addEventListener('change',async()=>{const fs=[...$('#imIn').files];$('#imIn').value='';if(!fs.length)return;
+  let got=[];
+  for(const f of fs){try{const d=JSON.parse(await f.text());const l=Array.isArray(d)?d:Array.isArray(d.rezepte)?d.rezepte:okR(d)?[d]:[];got=got.concat(l.filter(okR))}catch(e){}}
+  if(!got.length){toast('Keine Rezepte in der Datei gefunden');return}
+  const old=OWN.slice(),ids=new Set(got.map(r=>r.id)),neu=got.filter(r=>!old.some(o=>o.id===r.id)).length;
+  setOwn([...old.filter(o=>!ids.has(o.id)),...got.map(r=>Object.assign({},r,{own:true,added:r.added||Date.now()}))]);
+  renderList();renderSug();
+  const n=got.length;toast(n===1?'„'+got[0].t+'“ ist da':n+' Rezepte importiert'+(neu<n?' ('+(n-neu)+' aktualisiert)':''),'Rückgängig',()=>{setOwn(old);renderList();renderSug()});
+  if(n===1)openR(got[0].id)});
+$('#rDel').onclick=()=>{const r=cur;if(!r||!r.own)return;$('#ovR').hidden=true;const old=OWN.slice();
+  setOwn(OWN.filter(x=>x.id!==r.id));renderList();renderSug();
+  toast('„'+r.t+'“ gelöscht','Rückgängig',()=>{setOwn(old);renderList();renderSug()})};
 
 /* ---------- Ansichten ---------- */
 function badges(){const e=list.filter(i=>!i.done).length;$('#bE').textContent=e?' '+e:''}

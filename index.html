@@ -551,9 +551,11 @@ const num=x=>{x=String(x).replace(/\s/g,'');if(x==='½')return .5;if(x.endsWith(
 function timersOf(st){const t=stepTxt(st),out=[],seen=new Set();let m;TRX.lastIndex=0;
   while((m=TRX.exec(t))&&out.length<2){const mins=Math.round(num(m[1])*(/^st/i.test(m[2])?60:1));if(mins>0&&!seen.has(mins)){seen.add(mins);out.push(mins)}}
   const sm=stepMin(st);if(!out.length&&sm>0)out.push(sm);return out}
-const ZSTOP=['mittelgroße','mittelgroßer','große','großer','kleine','kleiner','frische','frischer','gemahlen','gemahlener','getrocknet','glatte','schwarzer','weißer','edelsüß'];
-const ZW=z=>String(nm(z[2],1)).replace(/\(.*?\)/g,'').toLowerCase().split(/[\s,]+/).filter(w=>w.length>3&&!ZSTOP.includes(w));
-function zFor(r,st,f){const t=stepTxt(st).toLowerCase();return (r.z||[]).filter(z=>Array.isArray(z)&&ZW(z).some(w=>t.includes(w.slice(0,Math.min(w.length,Math.max(5,Math.min(7,w.length-2)))))))
+const ZSTOP=['mittelgroße','mittelgroßer','große','großer','kleine','kleiner','frische','frischer','gemahlen','gemahlener','getrocknet','glatte','schwarzer','weißer','edelsüß','oder','plus','etwa','für','zum','und','mit','aus'];
+const ZW=z=>String(nm(z[2],1)).replace(/\(.*?\)/g,'').toLowerCase().split(/[\s,]+/).map(w=>w.replace(/^[^a-zäöüß]+|[^a-zäöüß]+$/g,'')).filter(w=>w.length>1&&!ZSTOP.includes(w));
+const WB=w=>new RegExp('(^|[^a-zäöüß])'+w+'([^a-zäöüß]|$)');
+const zHit=(w,t)=>w.length<=3?WB(w).test(t):t.includes(w.slice(0,Math.max(5,Math.min(9,w.length-2))))||(w.length>=9&&t.includes(w.slice(-5)))||(w.endsWith('öl')&&WB('öl').test(t));
+function zFor(r,st,f){const t=stepTxt(st).toLowerCase();return (r.z||[]).filter(z=>Array.isArray(z)&&ZW(z).some(w=>zHit(w,t)))
   .map(z=>{const a=z[0]==null?null:z[0]*f;return (fmtA(a,z[1])?fmtA(a,z[1])+' ':'')+nm(z[2],a)})}
 async function wake(){try{if(navigator.wakeLock&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}}
 function beep(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();[0,.35,.7].forEach(d=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.25;o.connect(g);g.connect(ac.destination);o.start(ac.currentTime+d);o.stop(ac.currentTime+d+.2)})}catch(e){}
